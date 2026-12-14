@@ -1,0 +1,94 @@
+"""Material classification baselines. Both return logits for CrossEntropyLoss."""
+
+from pathlib import Path
+
+import torch
+from torch import Tensor, nn
+
+MATERIALS = ("fabric", "metal", "plastic", "wood")
+
+
+def mlp(features: int, classes: int) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(features, 128), nn.ReLU(), nn.Linear(128, classes))
+
+
+class MaterialCNN(nn.Module):
+    """Input is a batch of RGB images in NCHW format."""
+
+    def __init__(self, classes: int = len(MATERIALS)):
+        super().__init__()
+        layers = []
+        for source, target in [(3, 32), (32, 64), (64, 128)]:
+            layers.extend([
+                nn.Conv2d(source, target, 3, padding=1),
+                nn.ReLU(),
+                nn.MaxPool2d(2),
+            ])
+        self.features = nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten())
+        self.head = mlp(128, classes)
+
+    def forward(self, image: Tensor) -> Tensor:
+        return self.head(self.features(image))
+
+
+class SparshClassifier(nn.Module):
+    """Frozen Sparsh-DINO Base encoder plus a trainable two-layer head.
+
+    Pass a pretrained encoder, or use from_checkpoint with the matching
+    uninitialized Sparsh encoder and a local encoder-only state dictionary.
+    Inputs must already be resized and preprocessed for the encoder.
+    """
+
+    def __init__(self, encoder: nn.Module, classes: int = len(MATERIALS),
+                 features: int = 768):
+        super().__init__()
+        self.encoder = encoder.eval()
+        for parameter in encoder.parameters():
+            parameter.requires_grad_(False)
+        self.head = mlp(features, classes)
+
+    @classmethod
+    def from_torchscript(cls, path: Path, **kwargs):
+        """Load a locally exported pretrained Sparsh encoder without its source package."""
+        return cls(torch.jit.load(str(path), map_location="cpu"), **kwargs)
+
+    @classmethod
+    def from_checkpoint(cls, encoder: nn.Module, path: Path, **kwargs):
+        weights = torch.load(path, map_location="cpu", weights_only=True)
+        encoder.load_state_dict(weights, strict=True)
+        return cls(encoder, **kwargs)
+
+    def train(self, mode: bool = True):
+        super().train(mode)
+        self.encoder.eval()
+        return self
+
+    def forward(self, image: Tensor, previous: Tensor | None = None) -> Tensor:
+        # Individual material samples have no known temporal neighbor.
+        pair = torch.cat((image, image if previous is None else previous), dim=1)
+        with torch.no_grad():
+            features = self.encoder(pair)
+            if features.ndim == 3:
+                features = features.mean(dim=1)
+        return self.head(features)
+
+
+if __name__ == "__main__":
+    # Offline smoke test only. This small patch projection has random weights.
+    import numpy as np
+    from PIL import Image
+
+    paths = [next(Path("material_dataset_split/train").glob(f"*/{label}/*.png"))
+             for label in MATERIALS]
+    images = np.stack([np.asarray(Image.open(p).convert("RGB").resize((224, 224)))
+                       for p in paths])
+    batch = torch.from_numpy(images).permute(0, 3, 1, 2).float() / 255
+    labels = torch.arange(len(paths))
+    stub = nn.Sequential(nn.Conv2d(6, 768, 16, stride=16), nn.AdaptiveAvgPool2d(1), nn.Flatten())
+    for model in (MaterialCNN(), SparshClassifier(stub)):
+        logits = model.train()(batch)
+        assert logits.shape == (len(paths), len(MATERIALS))
+        nn.CrossEntropyLoss()(logits, labels).backward()
+        assert all(p.grad is not None for p in model.head.parameters())
+        assert all(p.grad is None for p in stub.parameters())
+        print(type(model).__name__, tuple(logits.shape), "forward/backward OK")

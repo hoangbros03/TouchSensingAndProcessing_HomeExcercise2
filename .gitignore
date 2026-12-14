@@ -11,3 +11,4 @@ dist/
 build/
 material_dataset*/
 
+checkpoints/
