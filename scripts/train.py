@@ -13,7 +13,12 @@ from models import MATERIALS, MaterialCNN, SparshClassifier
 
 
 class MaterialDataset(Dataset):
-    def __init__(self, root, size):
+    def __init__(self, root, size, backgrounds=None):
+        self.backgrounds = {}
+        if backgrounds:
+            for sensor in ("DIGIT1", "DIGIT2"):
+                with Image.open(backgrounds / f"{sensor}_train.png") as bg:
+                    self.backgrounds[sensor] = np.array(bg.convert("RGB"), dtype=np.int16)
         self.size = size
         self.samples = []
         for label, material in enumerate(MATERIALS):
@@ -28,7 +33,11 @@ class MaterialDataset(Dataset):
     def __getitem__(self, index):
         path, label = self.samples[index]
         with Image.open(path) as image:
-            rgb = image.convert("RGB").resize((self.size, self.size))
+            rgb = image.convert("RGB")
+            if self.backgrounds:
+                residual = np.asarray(rgb) - self.backgrounds[path.parent.parent.name]
+                rgb = Image.fromarray(np.clip(residual + 128, 0, 255).astype(np.uint8))
+            rgb = rgb.resize((self.size, self.size))
             pixels = torch.from_numpy(np.array(rgb))
         return pixels.permute(2, 0, 1).float() / 255, label
 
@@ -58,7 +67,8 @@ def run_epoch(model, loader, device, description, optimizer=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=["cnn", "sparsh"], default="cnn")
-    parser.add_argument("--encoder", type=Path, help="Local Sparsh-DINO Base TorchScript encoder")
+    parser.add_argument("--encoder", type=Path, help="Optional local .safetensors or TorchScript encoder")
+    parser.add_argument("--backgrounds", type=Path, help="Folder of DIGIT1_train.png and DIGIT2_train.png")
     parser.add_argument("--data", type=Path, default=Path("material_dataset_split"))
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -68,17 +78,27 @@ def main():
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0:
         parser.error("epochs, batch size and learning rate must be positive")
-    if args.model == "sparsh" and (not args.encoder or not args.encoder.is_file()):
-        parser.error("Sparsh requires --encoder pointing to a local TorchScript file")
+    if args.encoder and not args.encoder.is_file():
+        parser.error("--encoder file does not exist")
 
     torch.manual_seed(42)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     size = args.size if args.size is not None else (96 if args.model == "cnn" else 224)
     if size < 8:
         parser.error("--size must be at least 8")
-    train = DataLoader(MaterialDataset(args.data / "train", size), args.batch_size, shuffle=True)
-    val = DataLoader(MaterialDataset(args.data / "val", size), args.batch_size)
-    model = MaterialCNN() if args.model == "cnn" else SparshClassifier.from_torchscript(args.encoder)
+    official = args.model == "sparsh" and (args.encoder is None or args.encoder.suffix == ".safetensors")
+    if official and size % 16:
+        parser.error("Sparsh-DINO requires --size divisible by 16")
+    train = DataLoader(MaterialDataset(args.data / "train", size, args.backgrounds), args.batch_size, shuffle=True)
+    val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds), args.batch_size)
+    if args.model == "cnn":
+        model = MaterialCNN()
+    elif official:
+        print("Loading Sparsh-DINO Base from", args.encoder or "Hugging Face")
+        model = SparshClassifier.from_pretrained(args.encoder)
+    else:
+        model = SparshClassifier.from_torchscript(args.encoder)
+    print(f"Training {args.model} on {device}")
     model.to(device)
     trainable = model if args.model == "cnn" else model.head
     optimizer = torch.optim.Adam(trainable.parameters(), lr=args.lr)

@@ -31,6 +31,63 @@ class MaterialCNN(nn.Module):
         return self.head(self.features(image))
 
 
+SPARSH_REPO = "facebook/sparsh-dino-base"
+SPARSH_REVISION = "89e38eaade8eeedfa0f9c8857a76f57a2acd8206"
+
+
+class SparshBlock(nn.Module):
+    """ViT-B block with the fused QKV projection and LayerScale used by Sparsh."""
+
+    def __init__(self):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(768, eps=1e-6)
+        self.attn = nn.Module()
+        self.attn.qkv = nn.Linear(768, 2304)
+        self.attn.proj = nn.Linear(768, 768)
+        self.ls1 = nn.ParameterDict({"gamma": nn.Parameter(torch.ones(768))})
+        self.norm2 = nn.LayerNorm(768, eps=1e-6)
+        self.mlp = nn.Module()
+        self.mlp.fc1 = nn.Linear(768, 3072)
+        self.mlp.fc2 = nn.Linear(3072, 768)
+        self.ls2 = nn.ParameterDict({"gamma": nn.Parameter(torch.ones(768))})
+
+    def forward(self, x):
+        batch, tokens, width = x.shape
+        qkv = self.attn.qkv(self.norm1(x)).reshape(batch, tokens, 3, 12, 64)
+        q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+        attended = nn.functional.scaled_dot_product_attention(q, k, v)
+        attended = attended.transpose(1, 2).reshape(batch, tokens, width)
+        x = x + self.ls1.gamma * self.attn.proj(attended)
+        hidden = nn.functional.gelu(self.mlp.fc1(self.norm2(x)))
+        return x + self.ls2.gamma * self.mlp.fc2(hidden)
+
+
+class SparshDinoBase(nn.Module):
+    """Sparsh ViT-B/16 with checkpoint-compatible names and patch-token output."""
+
+    def __init__(self):
+        super().__init__()
+        self.patch_embed = nn.Module()
+        self.patch_embed.proj = nn.Conv2d(6, 768, 16, stride=16)
+        self.pos_embed = nn.Module()
+        bands = 10000 ** (-torch.arange(192) / 192)
+        self.pos_embed.register_buffer("frequency_bands", bands.repeat(2, 1))
+        self.register_tokens = nn.Parameter(torch.zeros(1, 1, 768))
+        self.blocks = nn.Sequential(*(SparshBlock() for _ in range(12)))
+        self.norm = nn.LayerNorm(768, eps=1e-6)
+
+    def forward(self, pair):
+        patches = self.patch_embed.proj(pair)
+        rows, cols = (torch.arange(n, device=pair.device) for n in patches.shape[-2:])
+        grid = torch.stack(torch.meshgrid(rows, cols, indexing="ij"), dim=-1)
+        angles = grid.flatten(0, 1).unsqueeze(-1) * self.pos_embed.frequency_bands
+        positions = torch.cat((angles.sin(), angles.cos()), dim=-1).flatten(1)
+        tokens = patches.flatten(2).transpose(1, 2) + positions
+        register = self.register_tokens.expand(pair.size(0), -1, -1)
+        tokens = self.blocks(torch.cat((register, tokens), dim=1))
+        return self.norm(tokens)[:, 1:]
+
+
 class SparshClassifier(nn.Module):
     """Frozen Sparsh-DINO Base encoder plus a trainable two-layer head.
 
@@ -46,6 +103,24 @@ class SparshClassifier(nn.Module):
         for parameter in encoder.parameters():
             parameter.requires_grad_(False)
         self.head = mlp(features, classes)
+
+    @classmethod
+    def from_pretrained(cls, path: Path | None = None, **kwargs):
+        """Use the official cached Hugging Face weights or a local safetensors file."""
+        from safetensors.torch import load_file
+
+        if path is None:
+            from huggingface_hub import hf_hub_download
+
+            path = hf_hub_download(
+                repo_id=SPARSH_REPO, revision=SPARSH_REVISION,
+                filename="dino_vitbase.safetensors",
+            )
+        # Avoid allocating a second copy of the large backbone during loading.
+        with torch.device("meta"):
+            encoder = SparshDinoBase()
+        encoder.load_state_dict(load_file(str(path)), strict=True, assign=True)
+        return cls(encoder, **kwargs)
 
     @classmethod
     def from_torchscript(cls, path: Path, **kwargs):

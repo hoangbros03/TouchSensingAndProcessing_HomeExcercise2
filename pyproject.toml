@@ -10,7 +10,9 @@ dependencies = [
 
 [project.optional-dependencies]
 models = [
+    "huggingface-hub>=0.25",
     "pillow>=10",
+    "safetensors>=0.8.0",
     "torch>=2.6",
     "tqdm>=4.70.1",
 ]
