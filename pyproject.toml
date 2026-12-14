@@ -1,0 +1,10 @@
+[project]
+name = "touchsensingandprocessing-homeexcercise2"
+version = "0.1.0"
+description = "Touch sensing and processing home exercise 2"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "scikit-learn>=1.5,<2",
+]
+
