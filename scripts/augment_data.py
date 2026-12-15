@@ -275,14 +275,14 @@ def main():
     parser.add_argument("--backgrounds", type=Path, default=Path("background_results"),
                         help="Folder with DIGIT1_train.png / DIGIT2_train.png")
     parser.add_argument("--output", type=Path, default=Path("augmented_dataset"))
-    parser.add_argument("--fraction", type=float, default=0.15,
+    parser.add_argument("--fraction", type=float, default=0.25,
                         help="Fraction of train to sample per class (default 0.15)")
     parser.add_argument("--max-samples", type=int, default=None,
                         help="Cap processed source images (pilot: 5)")
     parser.add_argument("--num-aug", type=int, default=5,
                         help="Synthesized copies per source image (default 5)")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--angle-range", type=float, default=40.0,
+    parser.add_argument("--angle-range", type=float, default=90.0,
                         help="Rotation sampled from +/- this many degrees")
     parser.add_argument("--shift-range", type=float, default=0.35,
                         help="Max translation as a fraction of image width/height")
