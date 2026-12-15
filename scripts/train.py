@@ -43,8 +43,14 @@ def seed_worker(worker_id: int) -> None:
     random.seed(worker_seed)
 
 
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
 class MaterialDataset(Dataset):
     def __init__(self, root, size, backgrounds=None, extra_roots=None):
+        self.mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
+        self.std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
         self.backgrounds = {}
         if backgrounds:
             for sensor in ("DIGIT1", "DIGIT2"):
@@ -78,7 +84,8 @@ class MaterialDataset(Dataset):
                 rgb = Image.fromarray(np.clip(residual + 128, 0, 255).astype(np.uint8))
             rgb = rgb.resize((self.size, self.size))
             pixels = torch.from_numpy(np.array(rgb))
-        return pixels.permute(2, 0, 1).float() / 255, label
+        pixels = pixels.permute(2, 0, 1).float() / 255
+        return (pixels - self.mean) / self.std, label
 
 
 def run_epoch(model, loader, device, description, optimizer=None):

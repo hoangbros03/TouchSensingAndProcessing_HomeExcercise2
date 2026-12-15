@@ -199,7 +199,8 @@ Both sensors share the same four material labels
 ### 2. Tune the run
 
 Defaults are Adam, learning rate 0.001 and batch size 32. Images are
-resized to 96×96 for CNN or 224×224 for Sparsh:
+resized to 96×96 for CNN or 224×224 for Sparsh/DINOv2, scaled to
+[0, 1] and normalized with the ImageNet mean/std the encoders expect:
 
 ```bash
 uv run --extra models python scripts/train.py --model cnn --epochs 20 \
