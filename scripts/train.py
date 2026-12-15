@@ -1,6 +1,8 @@
 """Train a material classifier on the existing DIGIT train/val split."""
 
 import argparse
+import os
+import random
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,35 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
 from models import MATERIALS, MaterialCNN, SparshClassifier
+
+
+def seed_everything(seed: int, deterministic: bool = True) -> torch.Generator:
+    """Seed Python, NumPy and Torch RNGs; optionally force deterministic ops.
+
+    Returns a Torch generator for the training DataLoader so shuffling is
+    seeded too. For bit-identical GPU runs also launch with
+    ``PYTHONHASHSEED=<seed> CUBLAS_WORKSPACE_CONFIG=:4096:8`` set, since
+    those must be fixed before the process starts.
+    """
+    os.environ["PYTHONHASHSEED"] = str(seed)  # takes effect in child processes
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    if deterministic:
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+        torch.use_deterministic_algorithms(True, warn_only=True)
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    return generator
+
+
+def seed_worker(worker_id: int) -> None:
+    """Seed NumPy/random in each DataLoader worker from the Torch seed."""
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
 
 
 class MaterialDataset(Dataset):
@@ -75,13 +106,21 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--size", type=int, help="Square image width (CNN 96, Sparsh 224)")
     parser.add_argument("--output", type=Path, help="Best checkpoint path")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed (default 42)")
+    parser.add_argument("--num-workers", type=int, default=0, help="DataLoader workers (default 0)")
+    parser.add_argument("--no-deterministic", action="store_true",
+                        help="Allow nondeterministic cuDNN/algorithm choices (faster, not reproducible)")
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0:
         parser.error("epochs, batch size and learning rate must be positive")
+    if args.num_workers < 0:
+        parser.error("--num-workers must be >= 0")
     if args.encoder and not args.encoder.is_file():
         parser.error("--encoder file does not exist")
 
-    torch.manual_seed(42)
+    deterministic = not args.no_deterministic
+    loader_generator = seed_everything(args.seed, deterministic)
+    print(f"Seed {args.seed} | deterministic={deterministic}")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     size = args.size if args.size is not None else (96 if args.model == "cnn" else 224)
     if size < 8:
@@ -89,8 +128,12 @@ def main():
     official = args.model == "sparsh" and (args.encoder is None or args.encoder.suffix == ".safetensors")
     if official and size % 16:
         parser.error("Sparsh-DINO requires --size divisible by 16")
-    train = DataLoader(MaterialDataset(args.data / "train", size, args.backgrounds), args.batch_size, shuffle=True)
-    val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds), args.batch_size)
+    train = DataLoader(MaterialDataset(args.data / "train", size, args.backgrounds),
+                      args.batch_size, shuffle=True, num_workers=args.num_workers,
+                      worker_init_fn=seed_worker, generator=loader_generator)
+    val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds),
+                     args.batch_size, num_workers=args.num_workers,
+                     worker_init_fn=seed_worker)
     if args.model == "cnn":
         model = MaterialCNN()
     elif official:
@@ -115,7 +158,9 @@ def main():
             best = val_acc
             torch.save({
                 "model": args.model, "classes": MATERIALS, "size": size,
-                "epoch": epoch, "val_acc": best, "state_dict": trainable.state_dict(),
+                "epoch": epoch, "val_acc": best, "seed": args.seed,
+                "deterministic": deterministic,
+                "state_dict": trainable.state_dict(),
             }, output)
     print(f"Best validation accuracy {best:.2%} | saved {output}")
 

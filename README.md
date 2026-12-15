@@ -156,20 +156,68 @@ gain:
 uv run --extra models python scripts/train.py --model cnn --data material_dataset_subtracted --epochs 10
 ```
 
-## Train a material classifier
+## How to train
 
-Run from the repository root after splitting the dataset.
+End-to-end flow, all run from the repository root:
+
+1. Split the dataset once (see [Split the material
+   dataset](#split-the-material-dataset)).
+2. Optionally prepare a data variant (see [Augment the training
+   data](#augment-the-training-data) or [Subtract the background from
+   the whole dataset](#subtract-the-background-from-the-whole-dataset)).
+3. Train with [scripts/train.py](scripts/train.py).
+
+### 1. Pick the model and data
+
+Basic training on the raw split:
 
 ```bash
+# Small CNN baseline
 uv run --extra models python scripts/train.py --model cnn --epochs 10
+
+# Sparsh-DINO with a frozen encoder and a trainable two-layer head
 uv run --extra models python scripts/train.py --model sparsh --backgrounds background_results --epochs 10
 ```
 
-Each epoch shows training and validation progress, loss and accuracy. Both
-sensors share the same four material labels. The test split stays untouched.
-Defaults are Adam, learning rate 0.001 and batch size 32. Override them with
-`--lr` and `--batch-size`. Images are resized to 96×96 for CNN or 224×224
-for Sparsh (override with `--size`).
+Which `--data` root to pass depends on the preprocessing you want:
+
+| Data | Command | Note |
+|---|---|---|
+| Raw RGB | `--data material_dataset_split` (default) | Add `--backgrounds background_results` to subtract on the fly with gain 1 |
+| Pre-subtracted | `--data material_dataset_subtracted` | Never combine with `--backgrounds`; that would subtract twice |
+| Subtracted + augmented | Merge `augmented_dataset/train/` into a copy of `material_dataset_subtracted/train/` | Augmented files are additions only |
+
+Both sensors share the same four material labels
+(fabric, metal, plastic, wood). The test split stays untouched.
+
+### 2. Tune the run
+
+Defaults are Adam, learning rate 0.001 and batch size 32. Images are
+resized to 96×96 for CNN or 224×224 for Sparsh:
+
+```bash
+uv run --extra models python scripts/train.py --model cnn --epochs 20 \
+  --lr 0.0005 --batch-size 64 --size 96 --num-workers 4
+```
+
+`--size` must be at least 8, and divisible by 16 for Sparsh.
+
+Runs are reproducible by default: `--seed` (default `42`) seeds Python,
+NumPy, Torch and the data shuffling, and deterministic cuDNN/algorithm
+choices are on. Rerunning the same command and seed gives bit-identical
+weights. Pass `--no-deterministic` to allow faster nondeterministic
+ops. On GPU, also launch with `PYTHONHASHSEED=<seed>` and
+`CUBLAS_WORKSPACE_CONFIG=:4096:8` set for bit-identical results.
+
+### 3. Read the output
+
+Each epoch shows training and validation progress, loss and accuracy.
+The best validation checkpoint overwrites `checkpoints/cnn_best.pt` or
+`checkpoints/sparsh_best.pt` on each run. Use `--output` to choose another
+file. The checkpoint contains the full CNN or just the Sparsh head under
+`state_dict`, plus the seed and settings used.
+
+### Sparsh notes
 
 On first use, Sparsh downloads and caches the official
 [facebook/sparsh-dino-base](https://huggingface.co/facebook/sparsh-dino-base)
@@ -179,6 +227,7 @@ are also supported. Each still image is duplicated for the two-frame input.
 The optional `--backgrounds` directory should contain `DIGIT1_train.png`
 and `DIGIT2_train.png` computed from the same training split. Omit this
 argument to use raw RGB images. Use the same preprocessing at inference.
+Reuse the same frozen encoder for Sparsh inference.
 
 ### Kaggle
 
@@ -190,8 +239,3 @@ directory containing `train` and `val`. Use Kaggle's existing GPU PyTorch.
 %pip install -q huggingface_hub safetensors
 !python train.py --model sparsh --data "{DATA_PATH}" --epochs 20 --batch-size 16
 ```
-
-The best validation checkpoint overwrites `checkpoints/cnn_best.pt` or
-`checkpoints/sparsh_best.pt` on each run. Use `--output` to choose another
-file. The checkpoint contains the full CNN or just the Sparsh head under
-`state_dict`. Reuse the same frozen encoder for Sparsh inference.
