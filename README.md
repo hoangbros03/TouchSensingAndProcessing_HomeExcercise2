@@ -42,6 +42,120 @@ uv run python scripts/split_dataset.py \
   --overwrite
 ```
 
+## Augment the training data
+
+[scripts/augment_data.py](scripts/augment_data.py) creates synthesized
+training images at the object level, in four steps:
+
+1. Sample 15% of `material_dataset_split/train`, stratified per sensor
+   (DIGIT1, DIGIT2) and material (fabric, metal, plastic, wood). This
+   gives 384 source images with the default seed (`--seed 42`).
+2. Subtract the per-sensor median background in
+   `background_results/` (`DIGIT1_train.png`, `DIGIT2_train.png`), as in
+   [scripts/subtract_background.py](scripts/subtract_background.py):
+   `enhanced = clip(128 + 6 * (image - background))`.
+3. Segment the contact/object region from the enhanced image with
+   DINOv2 (`facebook/dinov2-base`, as in
+   [experiments/Untitled1.ipynb](experiments/Untitled1.ipynb)): KMeans
+   clustering of the patch features, then the dominant centre cluster,
+   cleaned with morphology, largest-component selection and hole
+   filling. Sources whose mask covers under 2% or over 85% of the
+   image are skipped and reported as `SKIP`.
+4. Transform only the object residual and reverse step 2:
+   `augmented = clip(background + alpha * warped_residual)`. Alpha is
+   the warped mask with a Gaussian blur (`--feather`, default sigma
+   4 px), so the object border fades smoothly into the background.
+   The vacated area shows the clean median background, with no ghost
+   of the original object. Originals are never modified.
+
+Each source image produces `--num-aug` copies (default 5). Each copy
+uses one transform combination, shuffled per source, so the five
+copies cover all five kinds in random order:
+
+| Transform | Change |
+|---|---|
+| `rotate_shift` | Rotate and move only |
+| `flip_rotate_shift` | Mirror (h or v), rotate and move |
+| `scale_rotate_shift` | Scale 0.75–1.30×, rotate and move |
+| `inverse_rotate_shift` | Residual sign flip (`background - residual`), rotate and move |
+| `gain_rotate_shift` | Residual gain 0.60–0.85× or 1.15–1.50×, rotate and move |
+
+Rotation is about the object's own centroid, with `--angle-range`
+(default ±40°) and `--shift-range` (default ±0.35 of the image size),
+so the object may be pushed partly out of frame.
+
+Run the pilot first (5 source images × 5 copies = 25 synthesized) and
+check the panels in `augmented_dataset_pilot/_diagnostics/` before the
+full run. The first run downloads the DINOv2 weights and runs on CPU
+when no GPU is available.
+
+```bash
+# Pilot
+uv run --extra models --with opencv-python-headless \
+       --with transformers --with scikit-learn \
+       python scripts/augment_data.py --max-samples 5 --num-aug 5 \
+       --output augmented_dataset_pilot
+
+# Full run: 384 source images x 5 copies = 1920 synthesized
+uv run --extra models --with opencv-python-headless \
+       --with transformers --with scikit-learn \
+       python scripts/augment_data.py --num-aug 5
+```
+
+The full run writes to `augmented_dataset/` by default (`--output` to
+change it):
+
+```text
+augmented_dataset/train/<DIGIT>/<material>/<stem>_aug<0..4>.png
+augmented_dataset/_diagnostics/<...>_aug<0..4>_diag.png
+augmented_dataset/manifest.csv
+```
+
+Each diagnostic panel shows the original, the background-subtracted
+image, the DINO mask, the moved mask and the augmented result.
+`manifest.csv` records the source, sensor, material, transform and
+its parameters (angle, shift, flip, scale, gain, inverse), the mask
+coverage before and after the transform, and the feather width for
+every synthesized image. The augmented files are additions only:
+merge `augmented_dataset/train/` into a training tree, or point a
+loader at both trees, to train on them.
+
+## Subtract the background from the whole dataset
+
+[scripts/subtract_dataset.py](scripts/subtract_dataset.py) applies the
+mapping from
+[scripts/subtract_background.py](scripts/subtract_background.py) to
+every image in `material_dataset_split/`:
+
+```text
+enhanced = clip(128 + 6 * (image - background), 0, 255)
+```
+
+Zero change maps to mid-gray and the direction of colour changes is
+preserved. The background is the per-sensor training median
+(`background_results/DIGIT1_train.png` and `DIGIT2_train.png`, see
+[scripts/median_background.py](scripts/median_background.py)); the
+same two backgrounds are used for train, validation and test, so no
+validation or test information leaks into them.
+
+```bash
+uv run --with opencv-python-headless python scripts/subtract_dataset.py
+# Rebuild an existing output:
+uv run --with opencv-python-headless python scripts/subtract_dataset.py --overwrite
+```
+
+The output is written to `material_dataset_subtracted/` with the same
+layout and file names as the source (2560 train, 320 validation and
+320 test images), so it is a drop-in `--data` root for
+[scripts/train.py](scripts/train.py). Train on it *without*
+`--backgrounds`, because the images are already subtracted; passing
+`--backgrounds` would subtract a second time and with a different
+gain:
+
+```bash
+uv run --extra models python scripts/train.py --model cnn --data material_dataset_subtracted --epochs 10
+```
+
 ## Train a material classifier
 
 Run from the repository root after splitting the dataset.

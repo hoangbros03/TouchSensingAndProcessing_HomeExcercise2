@@ -1,0 +1,6 @@
+source,output,sensor,material,angle_deg,dx_px,dy_px,mask_coverage,warped_coverage,feather_px
+material_dataset_split/train/DIGIT1/fabric/00229_fabric.png,augmented_dataset/train/DIGIT1/fabric/00229_fabric_aug0.png,DIGIT1,fabric,28.3,-34,20,0.424,0.423,4.0
+material_dataset_split/train/DIGIT1/fabric/00305_fabric.png,augmented_dataset/train/DIGIT1/fabric/00305_fabric_aug0.png,DIGIT1,fabric,-8.2,-38,87,0.523,0.505,4.0
+material_dataset_split/train/DIGIT1/plastic/00309_plastic.png,augmented_dataset/train/DIGIT1/plastic/00309_plastic_aug0.png,DIGIT1,plastic,-25.0,-70,-35,0.239,0.239,4.0
+material_dataset_split/train/DIGIT1/metal/00249_metal.png,augmented_dataset/train/DIGIT1/metal/00249_metal_aug0.png,DIGIT1,metal,17.4,52,112,0.197,0.197,4.0
+material_dataset_split/train/DIGIT1/metal/00047_metal.png,augmented_dataset/train/DIGIT1/metal/00047_metal_aug0.png,DIGIT1,metal,-16.3,-15,-81,0.522,0.358,4.0
