@@ -48,9 +48,9 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
 class MaterialDataset(Dataset):
-    def __init__(self, root, size, backgrounds=None, extra_roots=None):
-        self.mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
-        self.std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
+    def __init__(self, root, size, backgrounds=None, extra_roots=None, normalize=True):
+        self.mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1) if normalize else None
+        self.std = torch.tensor(IMAGENET_STD).view(3, 1, 1) if normalize else None
         self.backgrounds = {}
         if backgrounds:
             for sensor in ("DIGIT1", "DIGIT2"):
@@ -85,7 +85,9 @@ class MaterialDataset(Dataset):
             rgb = rgb.resize((self.size, self.size))
             pixels = torch.from_numpy(np.array(rgb))
         pixels = pixels.permute(2, 0, 1).float() / 255
-        return (pixels - self.mean) / self.std, label
+        if self.mean is not None:
+            pixels = (pixels - self.mean) / self.std
+        return pixels, label
 
 
 def run_epoch(model, loader, device, description, optimizer=None):
@@ -131,6 +133,8 @@ def main():
     parser.add_argument("--num-workers", type=int, default=0, help="DataLoader workers (default 0)")
     parser.add_argument("--no-deterministic", action="store_true",
                         help="Allow nondeterministic cuDNN/algorithm choices (faster, not reproducible)")
+    parser.add_argument("--no-normalize", action="store_true",
+                        help="Skip ImageNet mean/std normalization (keep pixels in [0, 1])")
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0:
         parser.error("epochs, batch size and learning rate must be positive")
@@ -161,15 +165,18 @@ def main():
         if not aug.is_dir():
             parser.error("--augment-train folder does not exist")
         extra_roots.append(aug)
+    normalize = not args.no_normalize
+    print(f"ImageNet normalization: {'off' if args.no_normalize else 'on'}")
     train_dataset = MaterialDataset(args.data / "train", size, args.backgrounds,
-                                    extra_roots=extra_roots)
+                                    extra_roots=extra_roots, normalize=normalize)
     if extra_roots:
         print(f"train images: {len(train_dataset)} "
               f"({train_dataset.n_base} base + {train_dataset.n_extra} augmented)")
     train = DataLoader(train_dataset,
                       args.batch_size, shuffle=True, num_workers=args.num_workers,
                       worker_init_fn=seed_worker, generator=loader_generator)
-    val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds),
+    val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds,
+                                             normalize=normalize),
                      args.batch_size, num_workers=args.num_workers,
                      worker_init_fn=seed_worker)
     if args.model == "cnn":
@@ -210,7 +217,7 @@ def main():
             torch.save({
                 "model": args.model, "classes": MATERIALS, "size": size,
                 "epoch": epoch, "val_acc": best, "seed": args.seed,
-                "deterministic": deterministic,
+                "deterministic": deterministic, "normalize": normalize,
                 "state_dict": trainable.state_dict(),
             }, output)
     print(f"Best validation accuracy {best:.2%} | saved {output}")
