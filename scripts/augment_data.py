@@ -58,6 +58,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from tqdm import tqdm
 
 SENSORS = ("DIGIT1", "DIGIT2")
 MATERIALS = ("fabric", "metal", "plastic", "wood")
@@ -309,19 +310,19 @@ def main():
     segmenter = DinoSegmenter(device)
 
     rows, skipped, sources_done = [], 0, 0
-    for path in paths:
+    for path in tqdm(paths, desc="augmenting"):
         sensor, material = path.parent.parent.name, path.parent.name
         image = read(path)
         background = backgrounds[sensor]
         if image.shape != background.shape:
-            print(f"SKIP {path}: shape {image.shape} != background {background.shape}")
+            tqdm.write(f"SKIP {path}: shape {image.shape} != background {background.shape}")
             skipped += 1
             continue
         residual, enhanced = subtract_background(image, background)
         mask = segmenter.segment(enhanced)
         coverage = float(mask.mean())
         if not 0.02 <= coverage <= 0.85:
-            print(f"SKIP {path}: implausible mask coverage {coverage:.1%}")
+            tqdm.write(f"SKIP {path}: implausible mask coverage {coverage:.1%}")
             skipped += 1
             continue
 
@@ -366,11 +367,11 @@ def main():
                 "warped_coverage": f"{float(warped_mask.mean()):.3f}",
                 "feather_px": f"{args.feather:.1f}",
             })
-            print(f"OK {sensor}/{path.name} {suffix} [{combo}] "
-                  f"angle={angle:+.0f} dx={dx:+.0f} dy={dy:+.0f} "
-                  f"scale={scale:.2f} flip={flip or '-'} gain={gain:.2f} "
-                  f"inverse={inverse} "
-                  f"coverage {coverage:.0%}->{float(warped_mask.mean()):.0%}")
+            tqdm.write(f"OK {sensor}/{path.name} {suffix} [{combo}] "
+                       f"angle={angle:+.0f} dx={dx:+.0f} dy={dy:+.0f} "
+                       f"scale={scale:.2f} flip={flip or '-'} gain={gain:.2f} "
+                       f"inverse={inverse} "
+                       f"coverage {coverage:.0%}->{float(warped_mask.mean()):.0%}")
 
     args.output.mkdir(parents=True, exist_ok=True)
     with open(args.output / "manifest.csv", "w", newline="") as handle:
