@@ -89,19 +89,28 @@ class SparshDinoBase(nn.Module):
 
 
 class SparshClassifier(nn.Module):
-    """Frozen Sparsh-DINO Base encoder plus a trainable two-layer head.
+    """Sparsh-DINO Base encoder plus a trainable two-layer head.
 
     Pass a pretrained encoder, or use from_checkpoint with the matching
     uninitialized Sparsh encoder and a local encoder-only state dictionary.
     Inputs must already be resized and preprocessed for the encoder.
+    With ``freeze=True`` (default) the encoder stays in eval mode with
+    ``requires_grad=False`` and runs under ``no_grad``; with
+    ``freeze=False`` the whole encoder trains alongside the head.
     """
 
     def __init__(self, encoder: nn.Module, classes: int = len(MATERIALS),
-                 features: int = 768):
+                 features: int = 768, freeze: bool = True):
         super().__init__()
-        self.encoder = encoder.eval()
-        for parameter in encoder.parameters():
-            parameter.requires_grad_(False)
+        self.encoder = encoder
+        self.freeze = freeze
+        if freeze:
+            self.encoder.eval()
+            for parameter in encoder.parameters():
+                parameter.requires_grad_(False)
+        else:
+            for parameter in encoder.parameters():
+                parameter.requires_grad_(True)
         self.head = mlp(features, classes)
 
     @classmethod
@@ -135,16 +144,98 @@ class SparshClassifier(nn.Module):
 
     def train(self, mode: bool = True):
         super().train(mode)
-        self.encoder.eval()
+        if self.freeze:
+            self.encoder.eval()
         return self
 
     def forward(self, image: Tensor, previous: Tensor | None = None) -> Tensor:
         # Individual material samples have no known temporal neighbor.
         pair = torch.cat((image, image if previous is None else previous), dim=1)
-        with torch.no_grad():
+        if self.freeze:
+            with torch.no_grad():
+                features = self.encoder(pair)
+                if features.ndim == 3:
+                    features = features.mean(dim=1)
+        else:
             features = self.encoder(pair)
-            if features.ndim == 3:
+            if isinstance(features, Tensor) and features.ndim == 3:
                 features = features.mean(dim=1)
+        return self.head(features)
+
+
+DINOV2_REPO = "facebook/dinov2-base"
+
+
+class DinoV2Classifier(nn.Module):
+    """DINOv2 Base encoder plus a trainable two-layer head.
+
+    Single RGB frame in, unlike Sparsh which duplicates the frame into a
+    two-frame pair. With ``freeze=True`` (default) the encoder stays in
+    eval mode with ``requires_grad=False`` and runs under ``no_grad``;
+    with ``freeze=False`` the whole encoder trains alongside the head.
+    """
+
+    def __init__(self, encoder: nn.Module, classes: int = len(MATERIALS),
+                 features: int = 768, freeze: bool = True):
+        super().__init__()
+        self.encoder = encoder
+        self.freeze = freeze
+        if freeze:
+            self.encoder.eval()
+            for parameter in encoder.parameters():
+                parameter.requires_grad_(False)
+        else:
+            for parameter in encoder.parameters():
+                parameter.requires_grad_(True)
+        self.head = mlp(features, classes)
+
+    @classmethod
+    def from_pretrained(cls, path: Path | str | None = None, **kwargs):
+        """Use the official cached Hugging Face weights or a local path."""
+        try:
+            from transformers import AutoModel
+        except ImportError as exc:
+            raise ImportError(
+                "DINOv2 needs the transformers package; run with "
+                "`uv run --extra models --with transformers ...`"
+            ) from exc
+
+        repo_or_path = DINOV2_REPO if path is None else str(path)
+        encoder = AutoModel.from_pretrained(repo_or_path)
+        return cls(encoder, **kwargs)
+
+    @classmethod
+    def from_torchscript(cls, path: Path | str, **kwargs):
+        """Load a locally exported pretrained DINOv2 encoder."""
+        return cls(torch.jit.load(str(path), map_location="cpu"), **kwargs)
+
+    def train(self, mode: bool = True):
+        super().train(mode)
+        if self.freeze:
+            self.encoder.eval()
+        return self
+
+    def _encode(self, image: Tensor) -> Tensor:
+        features = self.encoder(image)
+        if not isinstance(features, Tensor):
+            if hasattr(features, "last_hidden_state"):
+                features = features.last_hidden_state
+            elif isinstance(features, (tuple, list)):
+                features = features[0]
+            else:
+                features = torch.as_tensor(features)
+        if features.ndim == 3:
+            features = features.mean(dim=1)
+        elif features.ndim == 4:
+            features = features.mean(dim=(2, 3))
+        return features
+
+    def forward(self, image: Tensor) -> Tensor:
+        if self.freeze:
+            with torch.no_grad():
+                features = self._encode(image)
+        else:
+            features = self._encode(image)
         return self.head(features)
 
 

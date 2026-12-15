@@ -11,7 +11,7 @@ from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
-from models import MATERIALS, MaterialCNN, SparshClassifier
+from models import MATERIALS, DinoV2Classifier, MaterialCNN, SparshClassifier
 
 
 def seed_everything(seed: int, deterministic: bool = True) -> torch.Generator:
@@ -97,14 +97,15 @@ def run_epoch(model, loader, device, description, optimizer=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["cnn", "sparsh"], default="cnn")
-    parser.add_argument("--encoder", type=Path, help="Optional local .safetensors or TorchScript encoder")
+    parser.add_argument("--model", choices=["cnn", "sparsh", "sparsh_nofreeze",
+                                              "dinov2", "dinov2_nofreeze"], default="cnn")
+    parser.add_argument("--encoder", type=Path, help="Optional local .safetensors, model dir, or TorchScript encoder")
     parser.add_argument("--backgrounds", type=Path, help="Folder of DIGIT1_train.png and DIGIT2_train.png")
     parser.add_argument("--data", type=Path, default=Path("material_dataset_split"))
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--size", type=int, help="Square image width (CNN 96, Sparsh 224)")
+    parser.add_argument("--size", type=int, help="Square image width (CNN 96, Sparsh/DINOv2 224)")
     parser.add_argument("--output", type=Path, help="Best checkpoint path")
     parser.add_argument("--seed", type=int, default=42, help="Random seed (default 42)")
     parser.add_argument("--num-workers", type=int, default=0, help="DataLoader workers (default 0)")
@@ -115,8 +116,8 @@ def main():
         parser.error("epochs, batch size and learning rate must be positive")
     if args.num_workers < 0:
         parser.error("--num-workers must be >= 0")
-    if args.encoder and not args.encoder.is_file():
-        parser.error("--encoder file does not exist")
+    if args.encoder and not args.encoder.exists():
+        parser.error("--encoder path does not exist")
 
     deterministic = not args.no_deterministic
     loader_generator = seed_everything(args.seed, deterministic)
@@ -125,9 +126,13 @@ def main():
     size = args.size if args.size is not None else (96 if args.model == "cnn" else 224)
     if size < 8:
         parser.error("--size must be at least 8")
-    official = args.model == "sparsh" and (args.encoder is None or args.encoder.suffix == ".safetensors")
+    is_sparsh = args.model in ("sparsh", "sparsh_nofreeze")
+    is_dinov2 = args.model in ("dinov2", "dinov2_nofreeze")
+    official = is_sparsh and (args.encoder is None or args.encoder.suffix == ".safetensors")
     if official and size % 16:
         parser.error("Sparsh-DINO requires --size divisible by 16")
+    if is_dinov2 and size % 14:
+        parser.error("DINOv2 requires --size divisible by 14")
     train = DataLoader(MaterialDataset(args.data / "train", size, args.backgrounds),
                       args.batch_size, shuffle=True, num_workers=args.num_workers,
                       worker_init_fn=seed_worker, generator=loader_generator)
@@ -136,14 +141,23 @@ def main():
                      worker_init_fn=seed_worker)
     if args.model == "cnn":
         model = MaterialCNN()
-    elif official:
-        print("Loading Sparsh-DINO Base from", args.encoder or "Hugging Face")
-        model = SparshClassifier.from_pretrained(args.encoder)
+    elif is_sparsh:
+        freeze = args.model == "sparsh"
+        if official:
+            print("Loading Sparsh-DINO Base from", args.encoder or "Hugging Face")
+            model = SparshClassifier.from_pretrained(args.encoder, freeze=freeze)
+        else:
+            model = SparshClassifier.from_torchscript(args.encoder, freeze=freeze)
     else:
-        model = SparshClassifier.from_torchscript(args.encoder)
+        freeze = args.model == "dinov2"
+        if args.encoder is not None and args.encoder.suffix in (".pt", ".torchscript", ".ts"):
+            model = DinoV2Classifier.from_torchscript(args.encoder, freeze=freeze)
+        else:
+            print("Loading DINOv2 Base from", args.encoder or "Hugging Face")
+            model = DinoV2Classifier.from_pretrained(args.encoder, freeze=freeze)
     print(f"Training {args.model} on {device}")
     model.to(device)
-    trainable = model if args.model == "cnn" else model.head
+    trainable = model if args.model in ("cnn", "sparsh_nofreeze", "dinov2_nofreeze") else model.head
     optimizer = torch.optim.Adam(trainable.parameters(), lr=args.lr)
     output = args.output or Path("checkpoints") / f"{args.model}_best.pt"
     output.parent.mkdir(parents=True, exist_ok=True)
