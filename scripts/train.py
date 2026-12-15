@@ -190,7 +190,11 @@ def main():
             model = DinoV2Classifier.from_pretrained(args.encoder, freeze=freeze)
     print(f"Training {args.model} on {device}")
     model.to(device)
-    trainable = model if args.model in ("cnn", "sparsh_nofreeze", "dinov2_nofreeze") else model.head
+    if device.type == "cuda" and torch.cuda.device_count() > 1:
+        print(f"Using {torch.cuda.device_count()} GPUs with DataParallel")
+        model = torch.nn.DataParallel(model)
+    base = model.module if isinstance(model, torch.nn.DataParallel) else model
+    trainable = base if args.model in ("cnn", "sparsh_nofreeze", "dinov2_nofreeze") else base.head
     optimizer = torch.optim.Adam(trainable.parameters(), lr=args.lr)
     output = args.output or Path("checkpoints") / f"{args.model}_best.pt"
     output.parent.mkdir(parents=True, exist_ok=True)
