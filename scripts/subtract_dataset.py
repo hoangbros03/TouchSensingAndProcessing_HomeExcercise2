@@ -27,6 +27,14 @@ with a different gain):
     uv run --extra models python scripts/train.py \
         --model cnn --data material_dataset_subtracted --epochs 10
 
+The source can also be the output of ``scripts/augment_data.py``:
+files under metadata directories (``_diagnostics/``, or anything
+starting with ``_``) are skipped, so only the dataset images under
+``train/<DIGIT>/<material>/`` are subtracted:
+
+    uv run --with opencv-python-headless python scripts/subtract_dataset.py \
+        --source augmented_dataset --output augmented_dataset_subtracted
+
 Run this script from the repo root:
 
     uv run --with opencv-python-headless python scripts/subtract_dataset.py
@@ -87,8 +95,16 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def is_metadata(relative: Path) -> bool:
+    """True for non-dataset byproducts (``_diagnostics/``, or anything
+    starting with ``_``) such as the panels ``augment_data.py`` writes
+    next to its ``train/`` tree."""
+    return any(part.startswith("_") for part in relative.parts)
+
+
 def subtract_dataset(source: Path, backgrounds_dir: Path,
-                     output: Path, overwrite: bool = False) -> dict[str, int]:
+                     output: Path, overwrite: bool = False
+                     ) -> tuple[dict[str, int], int]:
     source = source.resolve()
     output = output.resolve()
     if not source.is_dir():
@@ -116,8 +132,12 @@ def subtract_dataset(source: Path, backgrounds_dir: Path,
         raise ValueError(f"No PNG files found in source dataset: {source}")
 
     counts: dict[str, int] = {}
+    skipped = 0
     for path in files:
         relative = path.relative_to(source)
+        if is_metadata(relative):
+            skipped += 1
+            continue
         background = backgrounds[sensor_of(relative)]
         image = read(path)
         if image.shape != background.shape:
@@ -127,18 +147,20 @@ def subtract_dataset(source: Path, backgrounds_dir: Path,
         save(output / relative, subtract(image, background))
         split = relative.parts[0] if relative.parts else "?"
         counts[split] = counts.get(split, 0) + 1
-    return counts
+    return counts, skipped
 
 
 def main() -> None:
     args = parse_args()
-    counts = subtract_dataset(args.source, args.backgrounds, args.output,
-                              args.overwrite)
+    counts, skipped = subtract_dataset(args.source, args.backgrounds,
+                                       args.output, args.overwrite)
     total = sum(counts.values())
     print(f"Created {total} files in {args.output.resolve()}")
     for split in SPLITS:
         if split in counts:
             print(f"  {split}: {counts[split]} files")
+    if skipped:
+        print(f"  skipped: {skipped} metadata file(s)")
     for split in sorted(set(counts) - set(SPLITS)):
         print(f"  {split}: {counts[split]} files")
     print("Train with: uv run --extra models python scripts/train.py "

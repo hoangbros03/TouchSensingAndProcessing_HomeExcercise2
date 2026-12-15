@@ -185,7 +185,13 @@ Which `--data` root to pass depends on the preprocessing you want:
 |---|---|---|
 | Raw RGB | `--data material_dataset_split` (default) | Add `--backgrounds background_results` to subtract on the fly with gain 1 |
 | Pre-subtracted | `--data material_dataset_subtracted` | Never combine with `--backgrounds`; that would subtract twice |
-| Subtracted + augmented | Merge `augmented_dataset/train/` into a copy of `material_dataset_subtracted/train/` | Augmented files are additions only |
+| Raw + augmented | `--data material_dataset_split --backgrounds background_results --augment-train augmented_dataset` | Augmented files train alongside the base set (train split only); both are raw-space so the domain matches |
+
+`--augment-train` takes the augmented root or its `train/` folder and
+adds those images to the train split only; the run prints the base +
+augmented counts. Augmented PNGs are raw-space, so pair them with raw
+`--data` (plus `--backgrounds`), or pre-subtract them first — never mix
+them straight into `material_dataset_subtracted/`.
 
 Both sensors share the same four material labels
 (fabric, metal, plastic, wood). The test split stays untouched.

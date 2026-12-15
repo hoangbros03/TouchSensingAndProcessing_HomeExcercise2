@@ -44,7 +44,7 @@ def seed_worker(worker_id: int) -> None:
 
 
 class MaterialDataset(Dataset):
-    def __init__(self, root, size, backgrounds=None):
+    def __init__(self, root, size, backgrounds=None, extra_roots=None):
         self.backgrounds = {}
         if backgrounds:
             for sensor in ("DIGIT1", "DIGIT2"):
@@ -52,11 +52,19 @@ class MaterialDataset(Dataset):
                     self.backgrounds[sensor] = np.array(bg.convert("RGB"), dtype=np.int16)
         self.size = size
         self.samples = []
+        self.n_base = 0
+        self.n_extra = 0
+        extra_roots = list(extra_roots or [])
         for label, material in enumerate(MATERIALS):
-            paths = sorted(root.glob(f"*/{material}/*.png"))
-            if not paths:
+            base = sorted(root.glob(f"*/{material}/*.png"))
+            extra = [p for extra_root in extra_roots
+                     for p in sorted(extra_root.glob(f"*/{material}/*.png"))]
+            if not base and not extra:
                 raise FileNotFoundError(f"No PNGs for {material} under {root}")
-            self.samples.extend((path, label) for path in paths)
+            self.samples.extend((path, label) for path in base)
+            self.samples.extend((path, label) for path in extra)
+            self.n_base += len(base)
+            self.n_extra += len(extra)
 
     def __len__(self):
         return len(self.samples)
@@ -102,6 +110,11 @@ def main():
     parser.add_argument("--encoder", type=Path, help="Optional local .safetensors, model dir, or TorchScript encoder")
     parser.add_argument("--backgrounds", type=Path, help="Folder of DIGIT1_train.png and DIGIT2_train.png")
     parser.add_argument("--data", type=Path, default=Path("material_dataset_split"))
+    parser.add_argument("--augment-train", type=Path, default=None,
+                        help="Optional folder of augmented train images "
+                             "(augmented_dataset/train, or the augmented_dataset root). "
+                             "Added to the train split only; must match the base pixel domain "
+                             "(raw-space, like material_dataset_split, unless pre-subtracted)")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -133,7 +146,20 @@ def main():
         parser.error("Sparsh-DINO requires --size divisible by 16")
     if is_dinov2 and size % 14:
         parser.error("DINOv2 requires --size divisible by 14")
-    train = DataLoader(MaterialDataset(args.data / "train", size, args.backgrounds),
+    extra_roots = []
+    if args.augment_train is not None:
+        aug = args.augment_train
+        if (aug / "train").is_dir():
+            aug = aug / "train"
+        if not aug.is_dir():
+            parser.error("--augment-train folder does not exist")
+        extra_roots.append(aug)
+    train_dataset = MaterialDataset(args.data / "train", size, args.backgrounds,
+                                    extra_roots=extra_roots)
+    if extra_roots:
+        print(f"train images: {len(train_dataset)} "
+              f"({train_dataset.n_base} base + {train_dataset.n_extra} augmented)")
+    train = DataLoader(train_dataset,
                       args.batch_size, shuffle=True, num_workers=args.num_workers,
                       worker_init_fn=seed_worker, generator=loader_generator)
     val = DataLoader(MaterialDataset(args.data / "val", size, args.backgrounds),
