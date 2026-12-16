@@ -47,10 +47,31 @@ IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
+def random_block_mask(pixels, low=0.25, high=0.50, fill=0.0):
+    """Zero one random rectangle covering ``uniform(low, high)`` of the area.
+
+    Takes a CHW float tensor (fresh per sample, modified in place) and
+    returns it. Uses the ``random`` module so ``seed_worker`` keeps it
+    reproducible. With normalization on, ``fill=0.0`` is the ImageNet mean.
+    """
+    _, height, width = pixels.shape
+    area = random.uniform(low, high) * height * width
+    aspect = random.uniform(0.3, 1 / 0.3)
+    box_h = min(height, int(round((area * aspect) ** 0.5)))
+    box_w = min(width, max(1, int(round(area / box_h))))
+    top = random.randint(0, height - box_h)
+    left = random.randint(0, width - box_w)
+    pixels[:, top:top + box_h, left:left + box_w] = fill
+    return pixels
+
+
 class MaterialDataset(Dataset):
-    def __init__(self, root, size, backgrounds=None, extra_roots=None, normalize=True):
+    def __init__(self, root, size, backgrounds=None, extra_roots=None, normalize=True,
+                 mask_prob=0.0, mask_range=(0.25, 0.50)):
         self.mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1) if normalize else None
         self.std = torch.tensor(IMAGENET_STD).view(3, 1, 1) if normalize else None
+        self.mask_prob = mask_prob
+        self.mask_range = tuple(mask_range)
         self.backgrounds = {}
         if backgrounds:
             for sensor in ("DIGIT1", "DIGIT2"):
@@ -87,6 +108,8 @@ class MaterialDataset(Dataset):
         pixels = pixels.permute(2, 0, 1).float() / 255
         if self.mean is not None:
             pixels = (pixels - self.mean) / self.std
+        if self.mask_prob > 0 and random.random() < self.mask_prob:
+            pixels = random_block_mask(pixels, *self.mask_range)
         return pixels, label
 
 
@@ -135,11 +158,23 @@ def main():
                         help="Allow nondeterministic cuDNN/algorithm choices (faster, not reproducible)")
     parser.add_argument("--no-normalize", action="store_true",
                         help="Skip ImageNet mean/std normalization (keep pixels in [0, 1])")
+    parser.add_argument("--mask-prob", type=float, default=0.0,
+                        help="Per-image probability of zeroing one random block "
+                             "(train split only, default 0 = off)")
+    parser.add_argument("--mask-range", type=float, nargs=2, default=(0.25, 0.50),
+                        metavar=("LOW", "HIGH"),
+                        help="Masked area as a fraction of the image, sampled "
+                             "uniformly (default 0.25 0.50)")
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0:
         parser.error("epochs, batch size and learning rate must be positive")
     if args.num_workers < 0:
         parser.error("--num-workers must be >= 0")
+    if not 0.0 <= args.mask_prob <= 1.0:
+        parser.error("--mask-prob must be in [0, 1]")
+    low, high = args.mask_range
+    if not 0.0 <= low <= high <= 1.0:
+        parser.error("--mask-range needs 0 <= LOW <= HIGH <= 1")
     if args.encoder and not args.encoder.exists():
         parser.error("--encoder path does not exist")
 
@@ -167,8 +202,11 @@ def main():
         extra_roots.append(aug)
     normalize = not args.no_normalize
     print(f"ImageNet normalization: {'off' if args.no_normalize else 'on'}")
+    if args.mask_prob > 0:
+        print(f"Random block mask: prob {args.mask_prob} | area {low:.2f}-{high:.2f} (train only)")
     train_dataset = MaterialDataset(args.data / "train", size, args.backgrounds,
-                                    extra_roots=extra_roots, normalize=normalize)
+                                    extra_roots=extra_roots, normalize=normalize,
+                                    mask_prob=args.mask_prob, mask_range=(low, high))
     if extra_roots:
         print(f"train images: {len(train_dataset)} "
               f"({train_dataset.n_base} base + {train_dataset.n_extra} augmented)")
