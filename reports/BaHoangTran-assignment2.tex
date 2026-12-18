@@ -43,20 +43,20 @@ To extract the features from tactile images, popular backbones are used, like Re
 The proposed benchmarking framework builds upon the
 evaluation methodology.
 
-\subsection{Data synthesize}
-Given the num of current data, extending data may beneficial. That's why I do. The overview of pipeline is available in ~\cite{fig:synthesize-pipeline}.
+\subsection{Data Synthesis}
+With a limited number of training images, extending the dataset is beneficial. An overview of the synthesis pipeline is shown in Fig.~\ref{fig:synthesize-pipeline}.
 
-First, normally people just do simple transform data (rotate,...), like with few line of codes. But it's not robust because tactile iamge has constraint of color position for example.
+Naive global transforms (e.g. rotation/scaling/shifting with a few lines of code) are not robust here because a tactile image has spatial color constraints: The background illumination pattern is fixed, so rotating the whole frame moves the background along with the contact and breaks realism.
 
-I first need to try extracting the element touching out of color of tactile. To do that, bg image is needed. However, it's not provided. There fore, I do take median color pixel of training dataset. I don't take images from test set to avoid leaking data. To ensure BG is reliable, I try take BG from test dataset and it's the same, portrainted in ~\cite{fig:bg-bw-train-test-comparison}.
+Instead, I use object-level augmentation. First, a per-sensor background image is needed, but none is provided. I therefore estimate it as the per-pixel median over the training split only; no test images are used to avoid data leakage. To verify reliability, I compare the median computed from the training set against one computed from the test set, and they are visually identical (Fig.~\ref{fig:bg-bw-train-test-comparison}).
 
-Then, I can get image with bg subtracted. Now I have to segment the object. Luckily, DinoV2 supports that, and the segment is taken. <add 2-3 sentences how it works>. A segment sample is shown in ~\cite{fig:segment-example}.
+Subtracting this background (with clipping to keep the image bright) makes the contact region stand out. The object is then segmented from this enhanced image with DINOv2. Patch features are clustered with KMeans ($k=3$), and the dominant cluster inside the central image window is taken as the object. The mask is cleaned with morphological closing and opening, only the largest connected component is kept, holes are filled, and the boundary is smoothed. A segmentation sample is shown in Fig.~\ref{fig:segment-example}.
 
-After that, segment is transformed, by either scaling rotation moving or any combination of them. Details of transform combinations in the below section. Finally, the transformed img is added with BG image to restore back. An example is shown in ~\cite{fig:synthesize-example}
+The segmented residual is then transformed about the object's own centroid through the transform combinations based on rotations, scaling, moving (details in the section Experiment). Finally, the warped residual is feathered with a Gaussian ($\sigma = 4$~px) so the border fades into the background instead of forming a hard rim. Far outside the mask the result equals the median background exactly, so the vacated area leaves no ghost of the original object. An example is shown in Fig.~\ref{fig:synthesize-example}.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/synthesize-pipeline.png}
+\includegraphics[width=\columnwidth]{figures/synthesize-pipeline.PNG}
 \caption{Pipeline of synthesizing data. First bg image is created based on data, then get image with bg subtracted. Then, DinoV2 used for segment the part of object that touchs the tactile sensor, and that segment is transformed before adding bg image once again to make a synthesized images.}
 \label{fig:synthesize-pipeline}
 \end{figure}
@@ -70,23 +70,79 @@ After that, segment is transformed, by either scaling rotation moving or any com
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/segment-example.png}
-\caption{An segmentation during synthesize process.}
+\includegraphics[width=\columnwidth]{figures/segment-example.PNG}
+\caption{A segmentation during the synthesis process.}
 \label{fig:segment-example}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/segment-example.png}
-\caption{An synthesize sample.}
+\includegraphics[width=\columnwidth]{figures/synthesize-example.png}
+\caption{A synthesized sample.}
 \label{fig:synthesize-example}
+\end{figure}
+
+\subsection{Model architecture}
+
+Here I provided 3 model variances: CNN, Sparsh-based, DinoV2-based. The CNN use Conv2D then Max pooling, then redo it for 3 times with number of channels extending. Sparsh-based use Sparsh as backbone. It's require 6 channels as it's trained on pair of tactile images from two fingers. Here I decided to duplicate the tactile image instead. DinoV2 is more simple without much tweaking. All models use MLP layers as last component to classify the material. The backbones are freezed to ensure the feature extraction capabilities. I also tested with unfreezed backbone, result are shown in the below section. The image showing this architecture is in ~\cite{fig:architecture}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/architecture.png}
+\caption{The overview of architectures. Clarify: The DinoV2 doesn't need to extend to 6 channels.}
+\label{fig:architecture}
 \end{figure}
 
 \section{Experiment}
 
+This section shows the details from preparing the data to the training results.
+
+\subsection{Data handling}
+
+Data is splited with a ratio of 80/10/10. The table below shows the number of samples (please create the table for me).
+
+Images are then BG subtracted. AFter that, In synthesizing data:
+- Percentage of original data taken to synthesize: 25%
+- Num of synthesize samples per each original data: Maximum 5.
+- Seed: 42.
+
+Transform combinations are in table below (make it proper for me):
+| Combination | Explanation |
+|---|---|
+| `rotate_shift` | Rotation about centroid plus translation only; angle ±90°, shift ±0.35 image size |
+| `flip_rotate_shift` | Above plus horizontal / vertical mirror before rotation |
+| `scale_rotate_shift` | Above plus isotropic scaling; scale 0.75–1.30× |
+| `inverse_rotate_shift` | Above plus residual sign flip; uses B − R opposite polarity |
+| `gain_rotate_shift` | Above plus residual gain; 0.60–0.85× or 1.15–1.50× lighter / firmer press |
+
+\subsection{Training and hyperparameters}
+
+I trained with these hyperparameters (make table for me):
+- Epoch: 50
+- Batch size: 128 with backbone variances/ 1024 with CNN variance.
+- Lr: 0.001
+- Optimizer: Adam
+- Seed: 42, though GPU doesn't seed set cuz it makes training slower 5 times. However, two separate runs still show the same result.
+
+I trained on Kaggle free account, with comes with 30h per week of GPU, which is 2x Nvidia T4. The whole training experiments take nearly all that hour allowances.
+
+\subsection{Result}
+
+\subsubsection{Result between model variances}
+
+- Subtract Bg boosts the results
+- Sparsh and DinoV2 dramatically improves
+- Synthesize data also helps despite a minor improvement only.
+
+\subsubsection{Result between freeze and un-freeze backbones}
+
+- Freeze is better, maybe because the capabilities are kept.
 
 \section{Error Analysis}
 
+- Based on confusion matrix, most cases are handled nicely, just notibly 3 cases fabric is wrongly predicted as wood.
+
+- Based on image, it's reasonable to justify the model's error, as they are even hard to distinguish in human level.
 
 \section{Statement on AI Assistance and Originality}
 To be very clear on my contribution:
@@ -104,7 +160,7 @@ My additional test to augment data in Google Colab: https://colab.research.googl
 
 \section{Conclusion}
 
-
+In this assignment, I propose a data synthesis pipeline that leverages the existing dataset to generate samples with diverse viewing angles, rotations, and scales. Additionally, I explore different model architectures and configurations, achieving an accuracy of \textbf{95.86\%}, and provide an analysis of the resulting errors. The source code and experimental results are publicly available.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
