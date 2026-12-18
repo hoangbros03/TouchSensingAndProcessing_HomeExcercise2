@@ -1,0 +1,115 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{An Improved Unified Benchmark for Tactile Sensors}
+
+\author{\IEEEauthorblockN{Ba-Hoang Tran}
+\IEEEauthorblockA{%
+\thanks{Email: ba-hoang.tran@mailbox.tu-dresden.de. ORCID: 0009-0001-7796-142X.}%
+}
+}
+
+\maketitle
+
+\begin{abstract}
+In this assignment I propose a data synthesis pipeline based on the current dataset to create samples with diverse angles, rotations, and scalings. Additionally, I propose variations of models that help achieve the accuracy of \textbf{95.86\%}, alongside error analysis. Code and running experiments are publicly available in the below section.
+
+\end{abstract}
+
+\section{Introduction}
+Recent progress and rising requirements in robotics have made tactile sensing essential for allowing robots to sense and engage with their surroundings~\cite{luo2017robotic}. Tactile data can facilitate multiple downstream applications, including object handling, contact localization, force estimation, and material identification~\cite{luo2017robotic}.
+
+Within the scope of the assignment, different materials are supposed to be classified by tactile images. Despite the simplicity of the task description, this is a challenging task. Firstly, tactile images are mostly used to show the deformation and contact state of tactile devices, rather than knowing explicitly about the object that is interact with. To be specific, the tactile devices are equipped with a somewhat thick silicon layer, which blocks the outside environment's vision. Secondly, the nuance of the dataset is only limited to four materials inside a similar data distribution, i.e., a similar recorded environment. This phenomenon makes distinguishing harder for AI models.
+
+In this report, I propose a data synthesis pipeline based on the current given dataset to synthesize samples with diverse angles, rotations, and scalings. This idea boosted the accuracy by ~1\%. Additionally, I propose variations of models, including CNN, Sparsh-based, and DinoV2-based, that the best model helps achieve the accuracy of \textbf{95.86\%}. An error analysis is also provided.
+
+
+
+\section{Related Work}
+
+Despite the simplicity of this task, it is still a research direction. People tried to classify based on textures and using techniques like Local Binary Patterns (LBP), multi-scale pyramids, and Hellinger distance to determine the correct material ~\cite{6619008, app9122537}. Recently, using modalities to make zero-shot classification of the material has also been investigated ~\cite{CAO2024104688}.
+
+To extract the features from tactile images, popular backbones are used, like ResNet-18 ~\cite{he2016deep}. However, as it's trained on a general domain, people have created some specific tactile image encoders like Sparsh ~\cite{higuera2024sparsh} and DinoV2 ~\cite{oquab2023dinov2}. I found out that these encoders are generally helpful for this task, as they are trained on different objects and conditions that help deal with more complex manipulation tasks.
+
+\section{Methodology}
+The proposed benchmarking framework builds upon the
+evaluation methodology.
+
+\subsection{Data synthesize}
+Given the num of current data, extending data may beneficial. That's why I do. The overview of pipeline is available in ~\cite{fig:synthesize-pipeline}.
+
+First, normally people just do simple transform data (rotate,...), like with few line of codes. But it's not robust because tactile iamge has constraint of color position for example.
+
+I first need to try extracting the element touching out of color of tactile. To do that, bg image is needed. However, it's not provided. There fore, I do take median color pixel of training dataset. I don't take images from test set to avoid leaking data. To ensure BG is reliable, I try take BG from test dataset and it's the same, portrainted in ~\cite{fig:bg-bw-train-test-comparison}.
+
+Then, I can get image with bg subtracted. Now I have to segment the object. Luckily, DinoV2 supports that, and the segment is taken. <add 2-3 sentences how it works>. A segment sample is shown in ~\cite{fig:segment-example}.
+
+After that, segment is transformed, by either scaling rotation moving or any combination of them. Details of transform combinations in the below section. Finally, the transformed img is added with BG image to restore back. An example is shown in ~\cite{fig:synthesize-example}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/synthesize-pipeline.png}
+\caption{Pipeline of synthesizing data. First bg image is created based on data, then get image with bg subtracted. Then, DinoV2 used for segment the part of object that touchs the tactile sensor, and that segment is transformed before adding bg image once again to make a synthesized images.}
+\label{fig:synthesize-pipeline}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/bg-bw-train-test-comparison.png}
+\caption{Real demonstration between train and test background.}
+\label{fig:bg-bw-train-test-comparison}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/segment-example.png}
+\caption{An segmentation during synthesize process.}
+\label{fig:segment-example}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/segment-example.png}
+\caption{An synthesize sample.}
+\label{fig:synthesize-example}
+\end{figure}
+
+\section{Experiment}
+
+
+\section{Error Analysis}
+
+
+\section{Statement on AI Assistance and Originality}
+To be very clear on my contribution:
+- My idea of synthesizing and processing data is on my own, based on my experiences before.
+- My model architecture is based on what I have read, as right now I also voluntarily do the literature review on World Model (which includes Sparsh and DinoV2) supervised by Ken Nakamura and Jonathan Busch.
+- My code is made by codex and muse.
+- In this paper, I do all the outlines, and AI only rewrite and fixing the grammar.
+
+\section{Code Availability}
+My codebase: https://github.com/hoangbros03/TouchSensingAndProcessing_HomeExcercise2.
+My kaggle notebook 1 with the result: https://www.kaggle.com/code/hoangtranba/fork-1-of-touch-homeex2
+My kaggle notebook 2 with the result: https://www.kaggle.com/code/hoangtranba/touch-homeex2 (last two versions)
+My additional test to augment data in Google Colab: https://colab.research.google.com/drive/1QgOlHDHAVcLiHJ8WcwQKlwq2uKAPAJ29?usp=sharing
+
+
+\section{Conclusion}
+
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
+TacEVA introduces a framework for evaluating multiple
+tactile sensor properties. However, some aspects of its evaluation
+methodology could be further investigated:
