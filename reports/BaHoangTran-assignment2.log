@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.12.18)  18 DEC 2026 21:31
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.12.18)  18 DEC 2026 21:37
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -451,24 +451,24 @@ LaTeX Font Info:    Trying to load font information for U+msb on input line 53.
 (/usr/share/texlive/texmf-dist/tex/latex/amsfonts/umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
-<figures/synthesize-pipeline.PNG, id=80, 651.03226pt x 245.718pt>
+<figures/synthesize-pipeline.PNG, id=84, 651.03226pt x 245.718pt>
 File: figures/synthesize-pipeline.PNG Graphic file (type png)
 <use figures/synthesize-pipeline.PNG>
 Package pdftex.def Info: figures/synthesize-pipeline.PNG  used on input line 59
 .
 (pdftex.def)             Requested size: 516.0pt x 194.75996pt.
-<figures/bg-bw-train-test-comparison.png, id=82, 481.8pt x 710.655pt>
+<figures/bg-bw-train-test-comparison.png, id=86, 481.8pt x 710.655pt>
 File: figures/bg-bw-train-test-comparison.png Graphic file (type png)
 <use figures/bg-bw-train-test-comparison.png>
 Package pdftex.def Info: figures/bg-bw-train-test-comparison.png  used on input
  line 66.
 (pdftex.def)             Requested size: 126.0pt x 185.85031pt.
-<figures/segment-example.PNG, id=83, 1013.58675pt x 286.06876pt>
+<figures/segment-example.PNG, id=87, 1013.58675pt x 286.06876pt>
 File: figures/segment-example.PNG Graphic file (type png)
 <use figures/segment-example.PNG>
 Package pdftex.def Info: figures/segment-example.PNG  used on input line 73.
 (pdftex.def)             Requested size: 252.0pt x 71.11978pt.
-<figures/synthesize-example.png, id=84, 1204.5pt x 351.3125pt>
+<figures/synthesize-example.png, id=88, 1204.5pt x 351.3125pt>
 File: figures/synthesize-example.png Graphic file (type png)
 <use figures/synthesize-example.png>
 Package pdftex.def Info: figures/synthesize-example.png  used on input line 80.
@@ -479,7 +479,7 @@ Package pdftex.def Info: figures/synthesize-example.png  used on input line 80.
 
 
 ]
-<figures/architecture.PNG, id=116, 823.878pt x 330.033pt>
+<figures/architecture.PNG, id=120, 823.878pt x 330.033pt>
 File: figures/architecture.PNG Graphic file (type png)
 <use figures/architecture.PNG>
 Package pdftex.def Info: figures/architecture.PNG  used on input line 100.
@@ -506,18 +506,28 @@ Underfull \hbox (badness 5260) in paragraph at lines 189--189
  []
 
 [3 <./figures/architecture.PNG>]
-<figures/confusion_matrix.png, id=147, 361.35pt x 289.08pt>
+<figures/loss-curves.png, id=152, 245.718pt x 187.902pt>
+File: figures/loss-curves.png Graphic file (type png)
+<use figures/loss-curves.png>
+Package pdftex.def Info: figures/loss-curves.png  used on input line 220.
+(pdftex.def)             Requested size: 252.0pt x 192.71547pt.
+<figures/acc-curves.png, id=153, 245.718pt x 187.902pt>
+File: figures/acc-curves.png Graphic file (type png)
+<use figures/acc-curves.png>
+Package pdftex.def Info: figures/acc-curves.png  used on input line 227.
+(pdftex.def)             Requested size: 252.0pt x 192.71547pt.
+<figures/confusion_matrix.png, id=155, 361.35pt x 289.08pt>
 File: figures/confusion_matrix.png Graphic file (type png)
 <use figures/confusion_matrix.png>
-Package pdftex.def Info: figures/confusion_matrix.png  used on input line 221.
+Package pdftex.def Info: figures/confusion_matrix.png  used on input line 238.
 (pdftex.def)             Requested size: 252.0pt x 201.60033pt.
-<figures/err-analysis.PNG, id=149, 992.508pt x 230.66174pt>
+<figures/err-analysis.PNG, id=157, 992.508pt x 230.66174pt>
 File: figures/err-analysis.PNG Graphic file (type png)
 <use figures/err-analysis.PNG>
-Package pdftex.def Info: figures/err-analysis.PNG  used on input line 230.
+Package pdftex.def Info: figures/err-analysis.PNG  used on input line 247.
 (pdftex.def)             Requested size: 252.0pt x 58.56279pt.
- (./BaHoangTran-assignment2.bbl [4 <./figures/confusion_matrix.png> <./figures/
-err-analysis.PNG>])
+ [4 <./figures/loss-curves.png> <./figures/acc-curves.png> <./figures/confusion
+_matrix.png>] (./BaHoangTran-assignment2.bbl)
 
 ** Conference Paper **
 Before submitting the final camera ready copy, remember to:
@@ -531,27 +541,23 @@ Before submitting the final camera ready copy, remember to:
 
 [5
 
-] (./BaHoangTran-assignment2.aux)
+ <./figures/err-analysis.PNG>] (./BaHoangTran-assignment2.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
  ***********
-
-
-LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.
-
 Package rerunfilecheck Info: File `BaHoangTran-assignment2.out' has not changed
 .
-(rerunfilecheck)             Checksum: 758DF8D7054B704AD6121A6E408B342E;2372.
+(rerunfilecheck)             Checksum: FF1390D3388B76BA1C3B6AD57B33D84A;2703.
  ) 
 Here is how much of TeX's memory you used:
- 11145 strings out of 476182
- 173596 string characters out of 5795594
+ 11165 strings out of 476182
+ 174096 string characters out of 5795594
  1947975 words of memory out of 5000000
- 32961 multiletter control sequences out of 15000+600000
+ 32978 multiletter control sequences out of 15000+600000
  599340 words of font info for 117 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 75i,11n,79p,738b,593s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,11n,79p,738b,524s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></us
 r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/share
 /texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/share/texliv
@@ -567,10 +573,10 @@ re/texlive/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/share/texlive/texm
 f-dist/fonts/type1/urw/times/utmbi8a.pfb></usr/share/texlive/texmf-dist/fonts/t
 ype1/urw/times/utmr8a.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/
 utmri8a.pfb>
-Output written on BaHoangTran-assignment2.pdf (5 pages, 3715921 bytes).
+Output written on BaHoangTran-assignment2.pdf (5 pages, 3808065 bytes).
 PDF statistics:
- 256 PDF objects out of 1000 (max. 8388607)
- 202 compressed objects within 3 object streams
- 41 named destinations out of 1000 (max. 500000)
- 164 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 269 PDF objects out of 1000 (max. 8388607)
+ 211 compressed objects within 3 object streams
+ 44 named destinations out of 1000 (max. 500000)
+ 182 words of extra memory for PDF output out of 10000 (max. 10000000)
 

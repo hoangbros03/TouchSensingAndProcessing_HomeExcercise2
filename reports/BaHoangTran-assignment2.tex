@@ -212,6 +212,23 @@ DINOv2 & 30.00 & 95.94 \\
 
 Freezing is clearly better, presumably because it preserves the pretrained feature capabilities while the small tactile dataset cannot sustain full fine-tuning. Unfrozen DINOv2 collapses in particular, dropping to 30\%.
 
+\subsubsection{Training Curves With and Without Synthesized Data}
+Figure~\ref{fig:loss-curves} and Fig.~\ref{fig:acc-curves} show the per-epoch loss and accuracy of the frozen Sparsh model trained with and without synthesized data. Training and validation curves track each other closely throughout, with no widening gap, indicating stable generalization rather than overfitting. The synthesized-data run is not visually standout in either diagram, yet it converges to a slightly better final validation accuracy (95.00\% vs.\ 94.36\%), confirming a modest but real improvement.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/loss-curves.png}
+\caption{Training and validation loss per epoch for the frozen Sparsh model, with and without synthesized data.}
+\label{fig:loss-curves}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/acc-curves.png}
+\caption{Training and validation accuracy per epoch for the frozen Sparsh model, with and without synthesized data.}
+\label{fig:acc-curves}
+\end{figure}
+
 \section{Error Analysis}
 
 The best model (frozen DINOv2 with background subtraction and synthesized data) reaches 95.94\% test accuracy with only 13 errors out of 320 samples. As Fig.~\ref{fig:confusion_matrix} shows, most classes are handled cleanly; the largest confusion is wood predicted as fabric (3 cases) followed by plastic predicted as fabric (2 cases). Per-class F1 scores range from 0.944 (wood) to 0.975 (metal), and accuracy is balanced across sensors (DIGIT1: 95.00\%, DIGIT2: 96.88\%).
