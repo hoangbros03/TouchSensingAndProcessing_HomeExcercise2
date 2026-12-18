@@ -13,19 +13,55 @@
 \@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{1}{section.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {III}Methodology}{1}{section.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Data Synthesis}{1}{subsection.3.1}\protected@file@percent }
-\bibstyle{IEEEtran}
-\bibdata{references}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Model Architecture}{1}{subsection.3.2}\protected@file@percent }
+\citation{higuera2024sparsh}
+\citation{oquab2023dinov2}
+\citation{oquab2023dinov2}
+\citation{higuera2024sparsh}
+\citation{he2016deep}
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Pipeline of synthesizing data. First bg image is created based on data, then get image with bg subtracted. Then, DinoV2 used for segment the part of object that touchs the tactile sensor, and that segment is transformed before adding bg image once again to make a synthesized images.}}{2}{figure.1}\protected@file@percent }
 \newlabel{fig:synthesize-pipeline}{{1}{2}{Pipeline of synthesizing data. First bg image is created based on data, then get image with bg subtracted. Then, DinoV2 used for segment the part of object that touchs the tactile sensor, and that segment is transformed before adding bg image once again to make a synthesized images}{figure.1}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Real demonstration between train and test background.}}{2}{figure.2}\protected@file@percent }
 \newlabel{fig:bg-bw-train-test-comparison}{{2}{2}{Real demonstration between train and test background}{figure.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {IV}Experiment}{2}{section.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {V}Error Analysis}{2}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {VI}Statement on AI Assistance and Originality}{2}{section.6}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces A segmentation during the synthesis process.}}{2}{figure.3}\protected@file@percent }
 \newlabel{fig:segment-example}{{3}{2}{A segmentation during the synthesis process}{figure.3}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces A synthesized sample.}}{2}{figure.4}\protected@file@percent }
 \newlabel{fig:synthesize-example}{{4}{2}{A synthesized sample}{figure.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {VII}Code Availability}{2}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {VIII}Conclusion}{2}{section.8}\protected@file@percent }
-\gdef \@abspage@last{2}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Overview of the three architectures. Only the Sparsh branch duplicates the input to 6 channels; DINOv2 takes the single RGB frame.}}{3}{figure.5}\protected@file@percent }
+\newlabel{fig:architecture}{{5}{3}{Overview of the three architectures. Only the Sparsh branch duplicates the input to 6 channels; DINOv2 takes the single RGB frame}{figure.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Sample counts per sensor, material, and split.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:split}{{I}{3}{Sample counts per sensor, material, and split}{table.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Synthesis transform combinations. Rotation is about the object centroid ($\pm 90^{\circ }$) with translation up to $\pm 0.35$ image size.}}{3}{table.2}\protected@file@percent }
+\newlabel{tab:transforms}{{II}{3}{Synthesis transform combinations. Rotation is about the object centroid ($\pm 90^{\circ }$) with translation up to $\pm 0.35$ image size}{table.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Experiment}{3}{section.4}\protected@file@percent }
+\newlabel{sec:experiment}{{IV}{3}{Experiment}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Data Handling}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Training hyperparameters.}}{3}{table.3}\protected@file@percent }
+\newlabel{tab:hyper}{{III}{3}{Training hyperparameters}{table.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Test accuracy by model variant.}}{3}{table.4}\protected@file@percent }
+\newlabel{tab:variants}{{IV}{3}{Test accuracy by model variant}{table.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Training and Hyperparameters}{3}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Results}{3}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {\mbox  {IV-C}1}Comparison Between Model Variants}{3}{subsubsection.4.3.1}\protected@file@percent }
+\bibstyle{IEEEtran}
+\bibdata{references}
+\bibcite{luo2017robotic}{1}
+\bibcite{6619008}{2}
+\bibcite{app9122537}{3}
+\bibcite{CAO2024104688}{4}
+\bibcite{he2016deep}{5}
+\bibcite{higuera2024sparsh}{6}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Test accuracy: frozen backbone vs.\ full fine-tuning.}}{4}{table.5}\protected@file@percent }
+\newlabel{tab:freeze}{{V}{4}{Test accuracy: frozen backbone vs.\ full fine-tuning}{table.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Confusion matrix of the best model on the test set (rows: true, columns: predicted).}}{4}{figure.6}\protected@file@percent }
+\newlabel{fig:confusion_matrix}{{6}{4}{Confusion matrix of the best model on the test set (rows: true, columns: predicted)}{figure.6}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {\mbox  {IV-C}2}Comparison Between Frozen and Unfrozen Backbones}{4}{subsubsection.4.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Error Analysis}{4}{section.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Misclassified test examples with true and predicted labels.}}{4}{figure.7}\protected@file@percent }
+\newlabel{fig:err-analysis}{{7}{4}{Misclassified test examples with true and predicted labels}{figure.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Statement on AI Assistance and Originality}{4}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Code Availability}{4}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VIII}Conclusion}{4}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{4}{section*.1}\protected@file@percent }
+\bibcite{oquab2023dinov2}{7}
+\gdef \@abspage@last{5}

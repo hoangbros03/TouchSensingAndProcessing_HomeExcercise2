@@ -54,16 +54,16 @@ Subtracting this background (with clipping to keep the image bright) makes the c
 
 The segmented residual is then transformed about the object's own centroid through the transform combinations based on rotations, scaling, moving (details in the section Experiment). Finally, the warped residual is feathered with a Gaussian ($\sigma = 4$~px) so the border fades into the background instead of forming a hard rim. Far outside the mask the result equals the median background exactly, so the vacated area leaves no ghost of the original object. An example is shown in Fig.~\ref{fig:synthesize-example}.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/synthesize-pipeline.PNG}
+\includegraphics[width=\textwidth]{figures/synthesize-pipeline.PNG}
 \caption{Pipeline of synthesizing data. First bg image is created based on data, then get image with bg subtracted. Then, DinoV2 used for segment the part of object that touchs the tactile sensor, and that segment is transformed before adding bg image once again to make a synthesized images.}
 \label{fig:synthesize-pipeline}
-\end{figure}
+\end{figure*}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/bg-bw-train-test-comparison.png}
+\includegraphics[width=0.5\columnwidth]{figures/bg-bw-train-test-comparison.png}
 \caption{Real demonstration between train and test background.}
 \label{fig:bg-bw-train-test-comparison}
 \end{figure}
@@ -82,111 +82,171 @@ The segmented residual is then transformed about the object's own centroid throu
 \label{fig:synthesize-example}
 \end{figure}
 
-\subsection{Model architecture}
+\subsection{Model Architecture}
+I compare three model variants: a from-scratch CNN, a Sparsh-based classifier, and a DINOv2-based classifier. An overview is shown in Fig.~\ref{fig:architecture}.
 
-Here I provided 3 model variances: CNN, Sparsh-based, DinoV2-based. The CNN use Conv2D then Max pooling, then redo it for 3 times with number of channels extending. Sparsh-based use Sparsh as backbone. It's require 6 channels as it's trained on pair of tactile images from two fingers. Here I decided to duplicate the tactile image instead. DinoV2 is more simple without much tweaking. All models use MLP layers as last component to classify the material. The backbones are freezed to ensure the feature extraction capabilities. I also tested with unfreezed backbone, result are shown in the below section. The image showing this architecture is in ~\cite{fig:architecture}.
+The CNN baseline stacks three blocks of $3 \times 3$ convolution, ReLU, and $2 \times 2$ max pooling with widening channels ($3 \to 32 \to 64 \to 128$), followed by global average pooling and a two-layer MLP head ($128 \to 128 \to 4$ classes). It is trained end to end on $96 \times 96$ images.
 
-\begin{figure}[t]
+The Sparsh variant uses a pretrained Sparsh-DINO ViT-B/16 encoder~\cite{higuera2024sparsh}, which expects a 6-channel input (a pair of tactile frames from two fingers). Since each sample here is a single frame, I duplicate the image along the channel dimension. Patch tokens are mean-pooled to a 768-dimensional feature and fed to the same MLP head ($768 \to 128 \to 4$).
+
+The DINOv2 variant uses a pretrained DINOv2-Base encoder~\cite{oquab2023dinov2} directly on the single RGB frame, again mean-pooling its tokens to 768 dimensions before the MLP head. Both pretrained encoders run at $224 \times 224$ input resolution. By default the backbones are frozen (encoder in evaluation mode, gradients disabled) so that only the head trains; I also evaluate fully unfrozen variants in Section~\ref{sec:experiment}.
+
+DINOv2~\cite{oquab2023dinov2} is a self-supervised Vision Transformer trained on a large curated set of natural images, known for producing robust off-the-shelf visual features without any labels. Sparsh~\cite{higuera2024sparsh} builds on the same self-supervised DINO recipe but is trained specifically on vision-based tactile images, yielding touch representations that transfer across sensors and manipulation tasks.
+
+I also considered task-agnostic backbones such as ResNet-18~\cite{he2016deep}, but it is a general-purpose classifier with no tactile specialization. Sparsh and DINOv2 were therefore the natural choices: the former is trained specifically for the tactile domain, while the latter brings strong general visual features that adapt well to contact textures. Since both reached strong results (Section~\ref{sec:experiment}), I stopped the search there and did not test further backbones.
+
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/architecture.png}
-\caption{The overview of architectures. Clarify: The DinoV2 doesn't need to extend to 6 channels.}
+\includegraphics[width=\textwidth]{figures/architecture.PNG}
+\caption{Overview of the three architectures. Only the Sparsh branch duplicates the input to 6 channels; DINOv2 takes the single RGB frame.}
 \label{fig:architecture}
-\end{figure}
+\end{figure*}
 
 \section{Experiment}
+\label{sec:experiment}
+This section details data preparation, training, and results.
 
-This section shows the details from preparing the data to the training results.
+\subsection{Data Handling}
+The dataset is split in a stratified 80/10/10 ratio (seed 42), preserving the per-sensor, per-material proportions. Sample counts are listed in Table~\ref{tab:split}.
 
-\subsection{Data handling}
+\begin{table}[t]
+\centering
+\caption{Sample counts per sensor, material, and split.}
+\label{tab:split}
+\begin{tabular}{l|cccc|c}
+\hline
+Split & fabric & metal & plastic & wood & total \\
+\hline
+Train DIGIT1 & 320 & 320 & 384 & 256 & 1280 \\
+Train DIGIT2 & 320 & 320 & 384 & 256 & 1280 \\
+Val per sensor & 40 & 40 & 48 & 32 & 160 \\
+Test per sensor & 40 & 40 & 48 & 32 & 160 \\
+\hline
+\end{tabular}
+\end{table}
 
-Data is splited with a ratio of 80/10/10. The table below shows the number of samples (please create the table for me).
+All images undergo background subtraction with the training-set median before training (though the training result below still have before subtraction results). Synthesis then samples 25\% of the training images (stratified per sensor and material, seed 42) and generates up to 5 copies per source image, one per transform combination in Table~\ref{tab:transforms}, shuffled per source.
 
-Images are then BG subtracted. AFter that, In synthesizing data:
-- Percentage of original data taken to synthesize: 25%
-- Num of synthesize samples per each original data: Maximum 5.
-- Seed: 42.
+\begin{table}[t]
+\centering
+\caption{Synthesis transform combinations. Rotation is about the object centroid ($\pm 90^{\circ}$) with translation up to $\pm 0.35$ image size.}
+\label{tab:transforms}
+\small
+\begin{tabular}{l|p{0.44\columnwidth}}
+\hline
+Combination & Additional effect beyond rotate + shift \\
+\hline
+\texttt{rotate\_shift} & --- \\
+\texttt{flip\_rotate\_shift} & Horizontal/vertical mirror before rotation \\
+\texttt{scale\_rotate\_shift} & Isotropic scaling, $0.75$--$1.30\times$ \\
+\texttt{inverse\_rotate\_shift} & Residual sign flip (opposite polarity, $B - R$) \\
+\texttt{gain\_rotate\_shift} & Residual gain, $0.60$--$0.85\times$ or $1.15$--$1.50\times$ \\
+\hline
+\end{tabular}
+\end{table}
 
-Transform combinations are in table below (make it proper for me):
-| Combination | Explanation |
-|---|---|
-| `rotate_shift` | Rotation about centroid plus translation only; angle ±90°, shift ±0.35 image size |
-| `flip_rotate_shift` | Above plus horizontal / vertical mirror before rotation |
-| `scale_rotate_shift` | Above plus isotropic scaling; scale 0.75–1.30× |
-| `inverse_rotate_shift` | Above plus residual sign flip; uses B − R opposite polarity |
-| `gain_rotate_shift` | Above plus residual gain; 0.60–0.85× or 1.15–1.50× lighter / firmer press |
+\subsection{Training and Hyperparameters}
+Hyperparameters are summarized in Table~\ref{tab:hyper}. All models use cross-entropy loss with ImageNet mean/std normalization.
 
-\subsection{Training and hyperparameters}
+\begin{table}[t]
+\centering
+\caption{Training hyperparameters.}
+\label{tab:hyper}
+\begin{tabular}{l|c|c}
+\hline
+Hyperparameter & Backbone variants & CNN \\
+\hline
+Epochs & 50 & 50 \\
+Batch size & 128 & 1024 \\
+Learning rate & 0.001 & 0.001 \\
+Optimizer & Adam & Adam \\
+Seed & 42 & 42 \\
+\hline
+\end{tabular}
+\end{table}
 
-I trained with these hyperparameters (make table for me):
-- Epoch: 50
-- Batch size: 128 with backbone variances/ 1024 with CNN variance.
-- Lr: 0.001
-- Optimizer: Adam
-- Seed: 42, though GPU doesn't seed set cuz it makes training slower 5 times. However, two separate runs still show the same result.
+Training ran on a free Kaggle account (2$\times$ NVIDIA T4, 30~h weekly allowance), which the full experiment series nearly exhausted. GPU-side seeding was left non-deterministic since enforcing it slowed training roughly $5\times$, but it is not a problem as two separate runs still produced consistent results.
 
-I trained on Kaggle free account, with comes with 30h per week of GPU, which is 2x Nvidia T4. The whole training experiments take nearly all that hour allowances.
+\subsection{Results}
 
-\subsection{Result}
+\subsubsection{Comparison Between Model Variants}
+Test accuracies are compared in Table~\ref{tab:variants}.
 
-\subsubsection{Result between model variances}
+\begin{table}[t]
+\centering
+\caption{Test accuracy by model variant.}
+\label{tab:variants}
+\small
+\begin{tabular}{l|p{0.38\columnwidth}|c}
+\hline
+Model & Preprocessing & Accuracy (\%) \\
+\hline
+CNN & raw & 45.94 \\
+Sparsh (frozen) & raw & 85.00 \\
+CNN & background-subtracted & 58.44 \\
+Sparsh (frozen) & background-subtracted & 94.36 \\
+Sparsh (frozen) & background-subtracted + synthesized & 95.00 \\
+DINOv2 (frozen) & background-subtracted + synthesized & 95.94 \\
+\hline
+\end{tabular}
+\end{table}
 
-Make a table for me:
-CNN - pure | 45.94
-Sparsh - pure | 85.0
-CNN - BG subtracted | 58.44
-Sparsh - BG subtracted | 94.36
-Sparsh - BG subtracted with augment data | 95.0
-DinoV2 - BG subtracted with augment data | 95.94\%
+The from-scratch CNN performs poorly on this task. Background subtraction boosts every model, and the pretrained Sparsh and DINOv2 encoders improve dramatically over the CNN since their features transfer to tactile textures. Synthesized data adds a 1\% improvement for Sparsh-based classifer. Though it's not much, it may due to the huge correctness from the current Sparsh variance performance, making synthesize data very small room to show its effectiveness.
 
-Paragraph:
-- CNN base is not well in this task.
-- Subtract Bg boosts the results
-- Sparsh and DinoV2 dramatically improves
-- Synthesize data also helps despite a minor improvement only.
+\subsubsection{Comparison Between Frozen and Unfrozen Backbones}
+Table~\ref{tab:freeze} contrasts frozen backbones (head only) with full fine-tuning.
 
-\subsubsection{Result between freeze and un-freeze backbones}
+\begin{table}[t]
+\centering
+\caption{Test accuracy: frozen backbone vs.\ full fine-tuning.}
+\label{tab:freeze}
+\begin{tabular}{l|c|c}
+\hline
+Model & Unfrozen (\%) & Frozen (\%) \\
+\hline
+Sparsh & 69.38 & 95.00 \\
+DINOv2 & 30.00 & 95.94 \\
+\hline
+\end{tabular}
+\end{table}
 
-Make a table for me:
-Model | un-freeze | freeze
-Sparsh | 69.38\% | 95\%
-DinoV2 | 30\% | 95.94\%
-
-Paragraph:
-- Freeze is better, maybe because the capabilities are kept.
-- DinoV2 accuracy is destroyed.
+Freezing is clearly better, presumably because it preserves the pretrained feature capabilities while the small tactile dataset cannot sustain full fine-tuning. Unfrozen DINOv2 collapses in particular, dropping to 30\%.
 
 \section{Error Analysis}
+
+The best model (frozen DINOv2 with background subtraction and synthesized data) reaches 95.94\% test accuracy with only 13 errors out of 320 samples. As Fig.~\ref{fig:confusion_matrix} shows, most classes are handled cleanly; the largest confusion is wood predicted as fabric (3 cases) followed by plastic predicted as fabric (2 cases). Per-class F1 scores range from 0.944 (wood) to 0.975 (metal), and accuracy is balanced across sensors (DIGIT1: 95.00\%, DIGIT2: 96.88\%).
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/confusion_matrix.png}
-\caption{The confusion matrix from the result.}
+\caption{Confusion matrix of the best model on the test set (rows: true, columns: predicted).}
 \label{fig:confusion_matrix}
 \end{figure}
 
-- Based on confusion matrix in ~\cite{fig:confusion_matrix}, most cases are handled nicely, just notibly 3 cases fabric is wrongly predicted as wood.
+The remaining errors look reasonable even at a human level (Fig.~\ref{fig:err-analysis}): the misclassified samples share highly similar contact shapes and textures, e.g.\ fabric confused with wood and wood with metal, which may partly reflect label ambiguity in the dataset itself. The model is also uncertain on these cases, with a mean predicted confidence of 0.651 on errors versus 0.940 on correct predictions, indicating indecision rather than overconfident mistakes.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/err-analysis.png}
-\caption{The error analysis from some wrong examples in the test set.}
+\includegraphics[width=\columnwidth]{figures/err-analysis.PNG}
+\caption{Misclassified test examples with true and predicted labels.}
 \label{fig:err-analysis}
 \end{figure}
 
-- Based on image, it's reasonable to justify the model's error, as they are even hard to distinguish in human level. They have the same shape, and for example the fabric->wood and wood->metal cases are indeed tricky, which may even come from dataset's errors. Model still good because the output has low P, showing the undecisive decisions.
-
 \section{Statement on AI Assistance and Originality}
 To be very clear on my contribution:
-- My idea of synthesizing and processing data is on my own, based on my experiences before.
-- My model architecture is based on what I have read, as right now I also voluntarily do the literature review on World Model (which includes Sparsh and DinoV2) supervised by Ken Nakamura and Jonathan Busch.
-- My code is made by codex and muse.
-- In this paper, I do all the outlines, and AI only rewrite and fixing the grammar.
-
+\begin{itemize}
+\item{My idea of synthesizing and processing data is on my own, based on my experiences before.}
+\item{My model architecture is based on what I have read, as right now I also voluntarily do the literature review on World Model (which includes Sparsh and DinoV2) supervised by Ken Nakamura and Jonathan Busch.}
+\item{My code is made by codex and muse.}
+\item{In this paper, I do all the outlines, and AI only rewrite and fixing the grammar.}
+\end{itemize}
 \section{Code Availability}
-My codebase: https://github.com/hoangbros03/TouchSensingAndProcessing_HomeExcercise2.
-My kaggle notebook 1 with the result: https://www.kaggle.com/code/hoangtranba/fork-1-of-touch-homeex2
-My kaggle notebook 2 with the result: https://www.kaggle.com/code/hoangtranba/touch-homeex2 (last two versions)
-My additional test to augment data in Google Colab: https://colab.research.google.com/drive/1QgOlHDHAVcLiHJ8WcwQKlwq2uKAPAJ29?usp=sharing
+\begin{itemize}
+\item Codebase: \href{https://github.com/hoangbros03/TouchSensingAndProcessing_HomeExcercise2}{GitHub repository}.
+\item Kaggle notebook 1 with the result: \href{https://www.kaggle.com/code/hoangtranba/fork-1-of-touch-homeex2}{fork-1-of-touch-homeex2}.
+\item Kaggle notebook 2 with the result: \href{https://www.kaggle.com/code/hoangtranba/touch-homeex2}{touch-homeex2} (last two versions).
+\item Additional augmentation test in Google Colab: \href{https://colab.research.google.com/drive/1QgOlHDHAVcLiHJ8WcwQKlwq2uKAPAJ29?usp=sharing}{Colab notebook}.
+\end{itemize}
 
 
 \section{Conclusion}
