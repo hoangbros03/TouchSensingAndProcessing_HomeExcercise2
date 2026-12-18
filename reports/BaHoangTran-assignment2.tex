@@ -130,19 +130,50 @@ I trained on Kaggle free account, with comes with 30h per week of GPU, which is 
 
 \subsubsection{Result between model variances}
 
+Make a table for me:
+CNN - pure | 45.94
+Sparsh - pure | 85.0
+CNN - BG subtracted | 58.44
+Sparsh - BG subtracted | 94.36
+Sparsh - BG subtracted with augment data | 95.0
+DinoV2 - BG subtracted with augment data | 95.94\%
+
+Paragraph:
+- CNN base is not well in this task.
 - Subtract Bg boosts the results
 - Sparsh and DinoV2 dramatically improves
 - Synthesize data also helps despite a minor improvement only.
 
 \subsubsection{Result between freeze and un-freeze backbones}
 
+Make a table for me:
+Model | un-freeze | freeze
+Sparsh | 69.38\% | 95\%
+DinoV2 | 30\% | 95.94\%
+
+Paragraph:
 - Freeze is better, maybe because the capabilities are kept.
+- DinoV2 accuracy is destroyed.
 
 \section{Error Analysis}
 
-- Based on confusion matrix, most cases are handled nicely, just notibly 3 cases fabric is wrongly predicted as wood.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/confusion_matrix.png}
+\caption{The confusion matrix from the result.}
+\label{fig:confusion_matrix}
+\end{figure}
 
-- Based on image, it's reasonable to justify the model's error, as they are even hard to distinguish in human level.
+- Based on confusion matrix in ~\cite{fig:confusion_matrix}, most cases are handled nicely, just notibly 3 cases fabric is wrongly predicted as wood.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/err-analysis.png}
+\caption{The error analysis from some wrong examples in the test set.}
+\label{fig:err-analysis}
+\end{figure}
+
+- Based on image, it's reasonable to justify the model's error, as they are even hard to distinguish in human level. They have the same shape, and for example the fabric->wood and wood->metal cases are indeed tricky, which may even come from dataset's errors. Model still good because the output has low P, showing the undecisive decisions.
 
 \section{Statement on AI Assistance and Originality}
 To be very clear on my contribution:
